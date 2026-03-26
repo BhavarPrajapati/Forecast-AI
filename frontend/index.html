@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>ForecastAI — Demand Intelligence Platform</title>
+
+  <!-- Fonts: Sharp industrial + elegant serif pairing -->
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Serif+Display:ital@0;1&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+  <!-- Chart libraries -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+
+  <link rel="stylesheet" href="assets/css/style.css"/>
+</head>
+<body>
+
+<!-- ══ AUTH SCREEN ══════════════════════════════════════════════════════════ -->
+<div id="auth-screen" class="auth-screen">
+  <div class="auth-bg">
+    <div class="auth-grid"></div>
+    <div class="auth-glow"></div>
+  </div>
+
+  <div class="auth-container">
+    <div class="auth-brand">
+      <div class="brand-icon">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="none">
+          <path d="M4 32 L12 16 L20 24 L28 8 L36 20" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="36" cy="20" r="3" fill="var(--accent)"/>
+          <circle cx="4" cy="32" r="2" fill="var(--accent-dim)"/>
+        </svg>
+      </div>
+      <span class="brand-name">ForecastAI</span>
+    </div>
+    <h1 class="auth-title">Demand Intelligence<br/><em>at Scale</em></h1>
+    <p class="auth-subtitle">ARIMA · SARIMA · Prophet · LSTM — the full stack of time series forecasting</p>
+
+    <!-- Tab switcher -->
+    <div class="auth-tabs">
+      <button class="auth-tab active" data-tab="login">Sign In</button>
+      <button class="auth-tab" data-tab="register">Create Account</button>
+    </div>
+
+    <!-- Login Form -->
+    <form id="login-form" class="auth-form active">
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="login-email" placeholder="admin@forecastai.com" required/>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="login-password" placeholder="••••••••" required/>
+      </div>
+      <button type="submit" class="btn-primary btn-full">
+        <span>Sign In</span>
+        <svg width="16" height="16" viewBox="0 0 16 16"><path d="M3 8h10m-4-4l4 4-4 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+      <p class="auth-hint">Demo: admin@forecastai.com / Admin@123!</p>
+    </form>
+
+    <!-- Register Form -->
+    <form id="register-form" class="auth-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label>Username</label>
+          <input type="text" id="reg-username" placeholder="johndoe" required/>
+        </div>
+        <div class="form-group">
+          <label>Full Name</label>
+          <input type="text" id="reg-fullname" placeholder="John Doe"/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Email</label>
+        <input type="email" id="reg-email" placeholder="you@company.com" required/>
+      </div>
+      <div class="form-group">
+        <label>Company</label>
+        <input type="text" id="reg-company" placeholder="Acme Corp"/>
+      </div>
+      <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="reg-password" placeholder="Min. 8 chars" required/>
+      </div>
+      <button type="submit" class="btn-primary btn-full">Create Account</button>
+    </form>
+
+    <div id="auth-error" class="auth-error hidden"></div>
+  </div>
+</div>
+
+<!-- ══ MAIN APP ═════════════════════════════════════════════════════════════ -->
+<div id="app" class="app hidden">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-brand">
+      <div class="brand-icon small">
+        <svg width="24" height="24" viewBox="0 0 40 40" fill="none">
+          <path d="M4 32 L12 16 L20 24 L28 8 L36 20" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <span>ForecastAI</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <a href="#" class="nav-item active" data-page="dashboard">
+        <svg viewBox="0 0 20 20"><rect x="2" y="2" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/><rect x="11" y="2" width="7" height="7" rx="1" fill="currentColor"/><rect x="2" y="11" width="7" height="7" rx="1" fill="currentColor"/><rect x="11" y="11" width="7" height="7" rx="1" fill="currentColor" opacity=".6"/></svg>
+        Dashboard
+      </a>
+      <a href="#" class="nav-item" data-page="upload">
+        <svg viewBox="0 0 20 20"><path d="M10 3v10m-5-5l5-5 5 5M4 17h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        Upload Data
+      </a>
+      <a href="#" class="nav-item" data-page="train">
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M7 10l2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+        Train Models
+      </a>
+      <a href="#" class="nav-item" data-page="forecast">
+        <svg viewBox="0 0 20 20"><path d="M2 14l4-4 4 2 4-6 4 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+        Forecasts
+      </a>
+      <a href="#" class="nav-item" data-page="analytics">
+        <svg viewBox="0 0 20 20"><rect x="2" y="12" width="3" height="6" rx="1" fill="currentColor"/><rect x="8" y="7" width="3" height="11" rx="1" fill="currentColor" opacity=".7"/><rect x="14" y="3" width="3" height="15" rx="1" fill="currentColor" opacity=".5"/></svg>
+        Analytics
+      </a>
+      <a href="#" class="nav-item" data-page="insights">
+        <svg viewBox="0 0 20 20"><path d="M10 2a8 8 0 100 16A8 8 0 0010 2zm0 4v4l3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"/></svg>
+        AI Insights
+      </a>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="user-chip">
+        <div class="user-avatar" id="user-avatar">A</div>
+        <div class="user-info">
+          <span id="user-name">Admin</span>
+          <span id="user-role" class="role-badge">admin</span>
+        </div>
+      </div>
+      <button class="logout-btn" id="logout-btn" title="Sign Out">
+        <svg viewBox="0 0 20 20" width="18" height="18"><path d="M7 3H4a1 1 0 00-1 1v12a1 1 0 001 1h3M13 7l4 3-4 3M10 10h7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <!-- Main Content -->
+  <main id="main-content" class="main-content">
+    <div class="page-header">
+      <div>
+        <h1 id="page-title" class="page-title">Dashboard</h1>
+        <p id="page-subtitle" class="page-subtitle">Overview of your forecasting performance</p>
+      </div>
+      <div class="header-actions">
+        <div class="status-dot" id="api-status" title="API Status"></div>
+        <button class="btn-secondary" id="refresh-btn">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- ── DASHBOARD PAGE ──────────────────────────────────────────────── -->
+    <div id="page-dashboard" class="page active">
+
+      <!-- Dataset Selector Banner -->
+      <div class="ds-selector-bar" id="ds-selector-bar">
+        <div class="ds-selector-left">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" style="flex-shrink:0">
+            <rect x="2" y="4" width="16" height="3" rx="1" fill="var(--accent)" opacity=".8"/>
+            <rect x="2" y="9" width="12" height="3" rx="1" fill="var(--accent)" opacity=".5"/>
+            <rect x="2" y="14" width="8" height="3" rx="1" fill="var(--accent)" opacity=".3"/>
+          </svg>
+          <label for="dashboard-dataset-select" style="color:var(--text-secondary);font-size:0.82rem;white-space:nowrap">Select Dataset</label>
+          <select id="dashboard-dataset-select" class="mini-select" style="min-width:200px;max-width:320px"></select>
+        </div>
+        <div class="ds-selector-right">
+          <span id="ds-meta-text" class="ds-meta-text"></span>
+          <button class="btn-primary btn-build" id="build-dashboard-btn" onclick="buildDashboard()">
+            <svg width="15" height="15" viewBox="0 0 20 20"><polygon points="4,3 17,10 4,17" fill="currentColor"/></svg>
+            Build Dashboard
+          </button>
+          <button class="btn-ghost btn-sm" onclick="navigateTo('upload')" title="Upload new dataset">+ Upload</button>
+        </div>
+      </div>
+
+      <!-- KPI Cards -->
+      <div class="kpi-grid">
+        <div class="kpi-card" id="kpi-total">
+          <div class="kpi-label">Total Demand</div>
+          <div class="kpi-value" id="kpi-total-val">—</div>
+          <div class="kpi-change positive" id="kpi-total-change">Loading...</div>
+          <div class="kpi-spark" id="spark-total"></div>
+        </div>
+        <div class="kpi-card" id="kpi-avg">
+          <div class="kpi-label">Avg Daily Demand</div>
+          <div class="kpi-value" id="kpi-avg-val">—</div>
+          <div class="kpi-change" id="kpi-avg-change">Loading...</div>
+          <div class="kpi-spark" id="spark-avg"></div>
+        </div>
+        <div class="kpi-card featured" id="kpi-best">
+          <div class="kpi-label">Best Model MAPE</div>
+          <div class="kpi-value accent" id="kpi-mape-val">—</div>
+          <div class="kpi-change" id="kpi-mape-change">Not trained yet</div>
+        </div>
+        <div class="kpi-card" id="kpi-products">
+          <div class="kpi-label">Products Tracked</div>
+          <div class="kpi-value" id="kpi-products-val">—</div>
+          <div class="kpi-change" id="kpi-products-change">Across datasets</div>
+        </div>
+      </div>
+
+      <!-- Charts Row -->
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header">
+            <h3 id="chart-title-trend">Demand Trend</h3>
+            <select id="trend-product-select" class="mini-select"></select>
+          </div>
+          <div style="position:relative;height:220px"><canvas id="trend-chart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header">
+            <h3 id="chart-title-product">By Product Category</h3>
+          </div>
+          <div style="position:relative;height:220px"><canvas id="product-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3 id="chart-title-dow">Day-of-Week Pattern</h3></div>
+          <div style="position:relative;height:180px"><canvas id="dow-chart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3 id="chart-title-monthly">Monthly Volume</h3></div>
+          <div style="position:relative;height:180px"><canvas id="monthly-chart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3 id="chart-title-yoy">Year-over-Year</h3></div>
+          <div style="position:relative;height:180px"><canvas id="yoy-chart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Empty state if no data -->
+      <div id="dashboard-empty" class="empty-state hidden">
+        <div class="empty-icon">📊</div>
+        <h3>No Data Yet</h3>
+        <p>Upload a dataset to see your demand analytics dashboard.</p>
+        <button class="btn-primary" onclick="navigateTo('upload')">Upload Dataset</button>
+      </div>
+    </div>
+
+    <!-- ── UPLOAD PAGE ──────────────────────────────────────────────────── -->
+    <div id="page-upload" class="page hidden">
+      <div class="upload-zone" id="upload-zone">
+        <div class="upload-icon">
+          <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
+            <rect x="6" y="6" width="36" height="36" rx="4" stroke="var(--accent)" stroke-width="2" stroke-dasharray="4 2"/>
+            <path d="M24 32V18m-6 6l6-6 6 6" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <h3>Drop your CSV dataset here</h3>
+        <p>or <label for="file-input" class="file-link">browse files</label></p>
+        <input type="file" id="file-input" accept=".csv,.xlsx" hidden/>
+        <div class="upload-spec">CSV · Excel · Up to 50MB · Any column structure accepted</div>
+      </div>
+
+      <div class="upload-actions">
+        <button class="btn-ghost" id="load-sample-btn">📦 Load Sample Dataset</button>
+      </div>
+
+      <div id="upload-progress" class="upload-progress hidden">
+        <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+        <div class="progress-label" id="progress-label">Uploading...</div>
+      </div>
+
+      <div id="upload-result" class="upload-result hidden">
+        <div class="result-header">
+          <span class="result-icon">✅</span>
+          <h3 id="result-filename">dataset.csv</h3>
+          <span class="result-badge" id="result-rows">0 rows</span>
+        </div>
+        <div class="data-preview-wrap">
+          <div class="preview-stats" id="preview-stats"></div>
+          <div class="table-scroll">
+            <table id="preview-table" class="data-table"></table>
+          </div>
+        </div>
+        <div class="result-actions">
+          <button class="btn-primary" id="go-train-btn">Train Models →</button>
+        </div>
+      </div>
+
+      <!-- Datasets list -->
+      <div class="section-divider"><span>Uploaded Datasets</span></div>
+      <div id="datasets-list" class="datasets-grid"></div>
+    </div>
+
+    <!-- ── TRAIN PAGE ──────────────────────────────────────────────────── -->
+    <div id="page-train" class="page hidden">
+      <div class="train-config-card">
+        <h3>Configure Training</h3>
+        <div class="config-grid">
+          <div class="form-group">
+            <label>Select Dataset</label>
+            <select id="train-dataset-select" class="select-input"></select>
+          </div>
+          <div class="form-group">
+            <label>Product Category</label>
+            <select id="train-product-select" class="select-input"></select>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:20px;">
+          <label>Select Model (One)</label>
+          <select id="train-model-select" class="select-input">
+            <option value="ARIMA">ARIMA (fast)</option>
+            <option value="SARIMA">SARIMA (seasonal)</option>
+            <option value="Prophet">Prophet (business)</option>
+            <option value="LSTM">LSTM (deep learning)</option>
+            <option value="LinearRegression">Linear Regression</option>
+            <option value="LogisticRegression">Logistic Regression</option>
+            <option value="RandomForest">Random Forest</option>
+          </select>
+        </div>
+        <button class="btn-primary btn-large" id="start-train-btn">
+          <svg width="18" height="18" viewBox="0 0 18 18"><polygon points="5,3 15,9 5,15" fill="currentColor"/></svg>
+          Start Training All Models
+        </button>
+      </div>
+
+      <!-- Training Progress -->
+      <div id="training-progress-section" class="training-section hidden">
+        <div class="training-status-card">
+          <div class="training-spinner" id="training-spinner">
+            <div class="spinner-ring"></div>
+          </div>
+          <div>
+            <div class="training-status-text" id="training-status-text">Initializing...</div>
+            <div class="training-job-id" id="training-job-id"></div>
+          </div>
+        </div>
+
+        <div class="model-progress-grid" id="model-progress-grid">
+          <div class="model-prog-item" data-model="ARIMA"><span class="model-tag arima">ARIMA</span><div class="prog-bar"><div class="prog-fill"></div></div><span class="prog-status">Queued</span></div>
+          <div class="model-prog-item" data-model="SARIMA"><span class="model-tag sarima">SARIMA</span><div class="prog-bar"><div class="prog-fill"></div></div><span class="prog-status">Queued</span></div>
+          <div class="model-prog-item" data-model="Prophet"><span class="model-tag prophet">Prophet</span><div class="prog-bar"><div class="prog-fill"></div></div><span class="prog-status">Queued</span></div>
+          <div class="model-prog-item" data-model="LSTM"><span class="model-tag lstm">LSTM</span><div class="prog-bar"><div class="prog-fill"></div></div><span class="prog-status">Queued</span></div>
+        </div>
+      </div>
+
+      <!-- Results -->
+      <div id="training-results-section" class="results-section hidden">
+        <div class="results-header">
+          <h3>Model Comparison Results</h3>
+          <div class="best-badge" id="best-model-badge">🏆 Best: —</div>
+        </div>
+        <div class="comparison-table-wrap">
+          <table class="comparison-table" id="comparison-table">
+            <thead><tr><th>Model</th><th>Accuracy ↑</th><th>MSE ↓</th><th>MAE ↓</th><th>RMSE ↓</th><th>Status</th></tr></thead>
+            <tbody id="comparison-tbody"></tbody>
+          </table>
+        </div>
+          <div style="position:relative;height:180px"><canvas id="metrics-chart"></canvas></div>
+          <div style="position:relative;height:220px;margin-top:14px"><canvas id="evaluation-chart"></canvas></div>
+        <div class="results-actions">
+          <button class="btn-primary" id="go-forecast-btn">Generate Forecast →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── FORECAST PAGE ──────────────────────────────────────────────── -->
+    <div id="page-forecast" class="page hidden">
+      <div class="forecast-controls">
+        <div class="form-group">
+          <label>Forecast Horizon</label>
+          <div class="horizon-buttons">
+            <button class="horizon-btn active" data-days="7">7 Days</button>
+            <button class="horizon-btn" data-days="14">14 Days</button>
+            <button class="horizon-btn" data-days="30">30 Days</button>
+            <button class="horizon-btn" data-days="60">60 Days</button>
+            <button class="horizon-btn" data-days="90">90 Days</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Model Override</label>
+          <select id="forecast-model-select" class="select-input">
+            <option value="">Auto (Best Model)</option>
+            <option value="ARIMA">ARIMA</option>
+            <option value="SARIMA">SARIMA</option>
+            <option value="Prophet">Prophet</option>
+            <option value="LSTM">LSTM</option>
+          </select>
+        </div>
+        <button class="btn-primary" id="run-forecast-btn">Generate Forecast</button>
+      </div>
+
+      <div id="forecast-chart-section" class="hidden">
+        <div class="chart-card full-width">
+          <div class="chart-header">
+            <h3 id="forecast-chart-title">30-Day Demand Forecast</h3>
+            <div class="chart-legend">
+              <span class="legend-item"><span class="legend-dot actual"></span>Actual</span>
+              <span class="legend-item"><span class="legend-dot forecast"></span>Forecast</span>
+              <span class="legend-item"><span class="legend-dot ci"></span>95% Confidence</span>
+            </div>
+          </div>
+          <div style="position:relative;height:280px"><canvas id="forecast-chart"></canvas></div>
+        </div>
+
+        <div class="forecast-stats-grid" id="forecast-stats-grid">
+          <!-- Filled by JS -->
+        </div>
+
+        <div class="forecast-table-card">
+          <div class="chart-header"><h3>Daily Forecast Table</h3></div>
+          <div class="table-scroll">
+            <table class="data-table" id="forecast-table">
+              <thead><tr><th>Date</th><th>Predicted Demand</th><th>Lower Bound</th><th>Upper Bound</th><th>vs Average</th></tr></thead>
+              <tbody id="forecast-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="forecast-empty" class="empty-state">
+        <div class="empty-icon">🔮</div>
+        <h3>No Forecast Yet</h3>
+        <p>Train a model first, then generate forecasts here.</p>
+        <button class="btn-primary" onclick="navigateTo('train')">Train Models →</button>
+      </div>
+    </div>
+
+    <!-- ── ANALYTICS PAGE ────────────────────────────────────────────── -->
+    <div id="page-analytics" class="page hidden">
+      <div class="analytics-filter">
+        <select id="analytics-dataset-select" class="select-input"></select>
+        <select id="analytics-product-select" class="select-input"></select>
+        <button class="btn-secondary" id="load-analytics-btn">Load Analytics</button>
+      </div>
+      <div id="analytics-quality" class="quality-summary hidden"></div>
+
+      <div class="charts-row">
+        <div class="chart-card wide">
+          <div class="chart-header"><h3>Demand Decomposition</h3><small>Trend + Seasonality + Residual</small></div>
+          <div style="position:relative;height:320px"><canvas id="decomp-chart"></canvas></div>
+        </div>
+      </div>
+
+      <div class="charts-row">
+        <div class="chart-card">
+          <div class="chart-header"><h3>Demand Distribution</h3></div>
+          <div style="position:relative;height:200px"><canvas id="hist-chart"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-header"><h3>Promotions Impact</h3></div>
+          <div style="position:relative;height:200px"><canvas id="promo-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── INSIGHTS PAGE ────────────────────────────────────────────── -->
+    <div id="page-insights" class="page hidden">
+      <div id="insights-alert" class="insights-alert hidden"></div>
+      <div class="insights-summary-card" id="insights-summary">
+        <div class="summary-icon">🧠</div>
+        <p id="insights-summary-text">Generate a forecast to see AI-powered business insights.</p>
+      </div>
+      <div class="insights-grid" id="insights-grid">
+        <!-- Insight cards filled by JS -->
+      </div>
+      <div class="empty-state" id="insights-empty">
+        <div class="empty-icon">💡</div>
+        <h3>Generate Insights</h3>
+        <p>Complete model training and generate a forecast first.</p>
+        <button class="btn-primary" onclick="navigateTo('forecast')">Go to Forecasts →</button>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Toast notification -->
+<div id="toast" class="toast hidden"></div>
+
+<script src="assets/js/api.js"></script>
+<script src="assets/js/charts.js"></script>
+<script src="assets/js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+fastapi>=0.104.0
+uvicorn>=0.23.0
+pandas
+numpy
+scikit-learn
+statsmodels
+prophet
+tensorflow
+sqlalchemy>=2.0.0
+PyJWT
+python-multipart
+httpx
+pytest
+anthropic

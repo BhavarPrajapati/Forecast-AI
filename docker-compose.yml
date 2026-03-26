@@ -1,0 +1,148 @@
+# ================================================
+# docker-compose.yml — ForecastAI Full Stack
+#
+# Services:
+#   backend   — FastAPI ML service
+#   frontend  — Nginx static file server
+#   db        — PostgreSQL 15
+#   redis     — Job queue / caching (optional)
+#   pgadmin   — DB admin UI (dev only)
+#
+# Usage:
+#   Development:  docker-compose up
+#   Production:   docker-compose -f docker-compose.yml -f docker-compose.prod.yml up
+# ================================================
+
+version: '3.9'
+
+services:
+
+  # ── Backend ──────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+    container_name: forecastai-backend
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql://forecastai:${DB_PASSWORD:-forecastai123}@db:5432/forecastai
+      SECRET_KEY: ${SECRET_KEY:-dev-secret-key-change-in-prod}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-jwt-key-change-in-prod}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      REDIS_URL: redis://redis:6379/0
+      MODELS_DIR: /app/saved_models
+      UPLOAD_DIR: /app/uploads
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      CORS_ORIGINS: "http://localhost:3000,http://frontend:80"
+    volumes:
+      - model-data:/app/saved_models
+      - upload-data:/app/uploads
+      - log-data:/app/logs
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - forecastai-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # ── Frontend ─────────────────────────────────
+  frontend:
+    image: nginx:1.25-alpine
+    container_name: forecastai-frontend
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:80"
+    volumes:
+      - ./frontend:/usr/share/nginx/html:ro
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - backend
+    networks:
+      - forecastai-net
+
+  # ── PostgreSQL ───────────────────────────────
+  db:
+    image: postgres:15-alpine
+    container_name: forecastai-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: forecastai
+      POSTGRES_USER: forecastai
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-forecastai123}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    ports:
+      - "5432:5432"   # expose only in dev; remove in prod
+    networks:
+      - forecastai-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U forecastai -d forecastai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Redis ────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: forecastai-redis
+    restart: unless-stopped
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    ports:
+      - "6379:6379"   # expose only in dev
+    networks:
+      - forecastai-net
+
+  # ── PgAdmin (dev convenience — remove in prod) ──
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: forecastai-pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@forecastai.com}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:-admin123}
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "5050:80"
+    depends_on:
+      - db
+    networks:
+      - forecastai-net
+    profiles:
+      - dev   # only starts with: docker-compose --profile dev up
+
+# ── Named Volumes ─────────────────────────────
+volumes:
+  postgres-data:
+    driver: local
+  redis-data:
+    driver: local
+  model-data:
+    driver: local
+  upload-data:
+    driver: local
+  log-data:
+    driver: local
+
+# ── Networks ──────────────────────────────────
+networks:
+  forecastai-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16
