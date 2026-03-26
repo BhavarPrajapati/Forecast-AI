@@ -1,16 +1,3 @@
-"""
-AI Demand Forecasting System — FastAPI Backend
-================================================
-WHY: FastAPI chosen over Flask for:
-     - Built-in async support (handles concurrent training jobs)
-     - Automatic OpenAPI/Swagger documentation
-     - Pydantic type validation
-     - Production-grade performance (comparable to Go/Node)
-REAL-WORLD: Powers high-throughput ML APIs at companies like Netflix, Uber.
-
-Run: uvicorn app:app --reload --host 0.0.0.0 --port 8000
-"""
-
 import os
 import uuid
 import json
@@ -34,7 +21,6 @@ from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, validator
 
-# Internal imports
 from models.db_models import (
     init_db, get_db, User, Dataset, TrainingJob, ForecastResult,
     ActivityLog, ModelStatus, UserRole, SessionLocal
@@ -48,8 +34,6 @@ from utils.helpers import (
     generate_job_id, setup_logging
 )
 
-# ─── Setup ───────────────────────────────────────────────────────────────────
-
 setup_logging()
 logger = logging.getLogger(__name__)
 
@@ -58,24 +42,16 @@ MODELS_DIR = os.getenv("MODELS_DIR", "saved_models")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
 
-# In-memory store for active training jobs (use Redis in production)
 active_jobs: Dict[str, Dict] = {}
 
-
 def _resolve_column(df: pd.DataFrame, candidates: List[str]) -> Optional[str]:
-    """Case-insensitive column resolver."""
     lowered = {str(col).strip().lower(): col for col in df.columns}
     for candidate in candidates:
         if candidate in lowered:
             return lowered[candidate]
     return None
 
-
 def _build_analysis_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
-    """
-    Return a dataframe that always has a datetime column named '__date__'.
-    If no date-like column exists, synthesize one using row order.
-    """
     working = df.copy()
     date_col = _resolve_column(working, ["date", "timestamp", "datetime", "ds"])
     has_date_column = bool(date_col)
@@ -89,7 +65,6 @@ def _build_analysis_frame(df: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
 
     working = working.sort_values("__date__").reset_index(drop=True)
     return working, has_date_column
-
 
 def _compute_data_quality(df: pd.DataFrame) -> Dict[str, Any]:
     null_counts = df.isnull().sum().to_dict()
@@ -111,11 +86,9 @@ def _compute_data_quality(df: pd.DataFrame) -> Dict[str, Any]:
     quality["numeric_columns"] = numeric_cols
     return quality
 
-
 def _json_safe(obj: Any):
-    """Serialize numpy/pandas values for API payloads. Handles NaN/Inf."""
     if isinstance(obj, float):
-        if obj != obj or obj == float('inf') or obj == float('-inf'):  # nan or inf
+        if obj != obj or obj == float('inf') or obj == float('-inf'):
             return None
         return obj
     if isinstance(obj, (np.integer,)):
@@ -135,7 +108,6 @@ def _json_safe(obj: Any):
         return [_json_safe(v) for v in obj]
     return str(obj)
 
-
 def _infer_target_column(df: pd.DataFrame) -> Optional[str]:
     demand_col = _resolve_column(df, ["demand", "sales", "target", "y", "quantity", "qty"])
     if demand_col:
@@ -143,12 +115,7 @@ def _infer_target_column(df: pd.DataFrame) -> Optional[str]:
     numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
     return numeric_cols[0] if numeric_cols else None
 
-
 def _prepare_training_dataframe(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[str, Any]]:
-    """
-    Auto-clean arbitrary tabular input into a model-trainable time series frame.
-    Output columns guaranteed: date, demand, product_category
-    """
     cleaned = df.copy()
     report = {
         "input_rows": int(len(cleaned)),
@@ -164,14 +131,12 @@ def _prepare_training_dataframe(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[st
 
     target_col = _infer_target_column(cleaned)
     if not target_col:
-        # Fully non-numeric dataset fallback: create synthetic numeric signal.
         cleaned["__synthetic_target__"] = np.arange(1, len(cleaned) + 1, dtype=float)
         target_col = "__synthetic_target__"
     report["target_source_column"] = str(target_col)
 
     cleaned["demand"] = pd.to_numeric(cleaned[target_col], errors="coerce")
 
-    # Fill numeric + categorical missing values.
     nulls_before = int(cleaned.isnull().sum().sum())
     for col in cleaned.columns:
         if cleaned[col].dtype.kind in "biufc":
@@ -184,7 +149,6 @@ def _prepare_training_dataframe(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[st
     nulls_after = int(cleaned.isnull().sum().sum())
     report["nulls_filled"] = int(max(0, nulls_before - nulls_after))
 
-    # Ensure non-negative target for demand forecasting.
     cleaned["demand"] = cleaned["demand"].astype(float).clip(lower=0)
 
     analysis_df, has_date_column = _build_analysis_frame(cleaned)
@@ -199,8 +163,6 @@ def _prepare_training_dataframe(df: pd.DataFrame) -> tuple[pd.DataFrame, Dict[st
 
     return cleaned, report
 
-# ─── FastAPI App ─────────────────────────────────────────────────────────────
-
 app = FastAPI(
     title="AI Demand Forecasting System",
     description="Production-grade demand forecasting using ARIMA, SARIMA, Prophet, and LSTM",
@@ -209,7 +171,6 @@ app = FastAPI(
     redoc_url="/api/redoc",
 )
 
-# CORS — allow frontend to call backend
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -218,15 +179,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize DB on startup
 @app.on_event("startup")
 async def startup():
     init_db()
     logger.info("✅ Database initialized")
     logger.info("🚀 ForecastAI API Server started")
-
-
-# ─── Pydantic Schemas ────────────────────────────────────────────────────────
 
 class UserCreate(BaseModel):
     email: str
@@ -241,17 +198,14 @@ class UserCreate(BaseModel):
             raise ValueError("Password must be at least 6 characters")
         return v
 
-
 class UserLogin(BaseModel):
     email: str
     password: str
-
 
 class TrainRequest(BaseModel):
     dataset_id: int
     product: str
     models: Optional[List[str]] = ["ARIMA"]
-
 
 class ForecastRequest(BaseModel):
     job_id: str
@@ -259,14 +213,7 @@ class ForecastRequest(BaseModel):
     steps: int = 30
     model_name: Optional[str] = None
 
-
-# ─── Auth Dependency ─────────────────────────────────────────────────────────
-
 async def get_current_user(request: Request, db=Depends(get_db)) -> User:
-    """
-    Extract and validate JWT token from Authorization header.
-    WHY: Every protected endpoint needs identity verification.
-    """
     auth_header = request.headers.get("Authorization", "")
     if not auth_header.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing authentication token")
@@ -286,19 +233,13 @@ async def get_current_user(request: Request, db=Depends(get_db)) -> User:
         raise HTTPException(status_code=401, detail="User not found or inactive")
     return user
 
-
 async def require_admin(current_user: User = Depends(get_current_user)) -> User:
-    """Admin-only endpoint guard."""
     if current_user.role != UserRole.ADMIN:
         raise HTTPException(status_code=403, detail="Admin access required")
     return current_user
 
-
-# ─── AUTH ROUTES ─────────────────────────────────────────────────────────────
-
 @app.post("/api/auth/register", tags=["Authentication"])
 async def register(user_data: UserCreate, db=Depends(get_db)):
-    """Register a new user account."""
     if not validate_email(user_data.email):
         raise HTTPException(status_code=400, detail="Invalid email format")
 
@@ -325,10 +266,8 @@ async def register(user_data: UserCreate, db=Depends(get_db)):
         "role": user.role, "full_name": user.full_name
     }}
 
-
 @app.post("/api/auth/login", tags=["Authentication"])
 async def login(credentials: UserLogin, db=Depends(get_db)):
-    """Authenticate user and return JWT token."""
     user = db.query(User).filter(User.email == credentials.email).first()
     if not user or not verify_password(credentials.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Invalid email or password")
@@ -350,19 +289,14 @@ async def login(credentials: UserLogin, db=Depends(get_db)):
         }
     }
 
-
 @app.get("/api/auth/me", tags=["Authentication"])
 async def get_me(current_user: User = Depends(get_current_user)):
-    """Get current user profile."""
     return {
         "id": current_user.id, "email": current_user.email,
         "username": current_user.username, "role": current_user.role,
         "full_name": current_user.full_name, "company": current_user.company,
         "created_at": current_user.created_at,
     }
-
-
-# ─── DATA ROUTES ─────────────────────────────────────────────────────────────
 
 @app.post("/api/datasets/upload", tags=["Data"])
 async def upload_dataset(
@@ -371,17 +305,11 @@ async def upload_dataset(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """
-    Upload CSV dataset for demand forecasting.
-    Validates format, extracts metadata, saves to disk + DB.
-    WHY: Separate storage from processing — file on disk, metadata in DB.
-    """
     file_content = await file.read()
     is_valid, error_msg = validate_upload_file(file.filename, len(file_content))
     if not is_valid:
         raise HTTPException(status_code=400, detail=error_msg)
 
-    # Save file
     dataset_id = str(uuid.uuid4())[:8]
     filename = f"{dataset_id}_{file.filename}"
     filepath = os.path.join(UPLOAD_DIR, filename)
@@ -389,14 +317,12 @@ async def upload_dataset(
     with open(filepath, "wb") as f:
         f.write(file_content)
 
-    # Parse and validate
     try:
         df = pd.read_csv(filepath)
         target_col = _infer_target_column(df)
         if target_col and target_col != "demand":
             df = df.rename(columns={target_col: "demand"})
         elif not target_col:
-            # Keep upload permissive: no numeric signal, still allow upload and preview.
             df["demand"] = np.nan
 
         df["demand"] = pd.to_numeric(df["demand"], errors="coerce")
@@ -413,7 +339,6 @@ async def upload_dataset(
         os.remove(filepath)
         raise HTTPException(status_code=400, detail="Invalid CSV format")
 
-    # Save metadata to DB
     dataset = Dataset(
         name=file.filename,
         filename=filename,
@@ -434,7 +359,6 @@ async def upload_dataset(
 
     logger.info(f"Dataset uploaded: {filename} ({len(df):,} rows) by {current_user.email}")
 
-    # Sanitize any NaN/Inf in data_quality before JSON response
     def _sanitize(obj):
         if isinstance(obj, float) and (obj != obj or abs(obj) == float('inf')):
             return None
@@ -459,10 +383,8 @@ async def upload_dataset(
         "file_size_mb": round(len(file_content) / 1024 / 1024, 2),
     }
 
-
 @app.get("/api/datasets", tags=["Data"])
 async def list_datasets(current_user: User = Depends(get_current_user), db=Depends(get_db)):
-    """List all uploaded datasets for current user — auto-removes orphan records."""
     datasets = db.query(Dataset).filter(Dataset.owner_id == current_user.id).all()
     valid = []
     for d in datasets:
@@ -478,7 +400,6 @@ async def list_datasets(current_user: User = Depends(get_current_user), db=Depen
         "file_size_mb": round((d.file_size_bytes or 0) / 1024 / 1024, 2),
     } for d in valid]
 
-
 @app.get("/api/datasets/{dataset_id}/preview", tags=["Data"])
 async def preview_dataset(
     dataset_id: int,
@@ -486,7 +407,6 @@ async def preview_dataset(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """Return first N rows + column stats for UI preview."""
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id, Dataset.owner_id == current_user.id
     ).first()
@@ -513,47 +433,32 @@ async def preview_dataset(
         "data_quality": _compute_data_quality(df),
     }
 
-
 @app.get("/api/datasets/sample", tags=["Data"])
 async def get_sample_dataset():
-    """Download sample dataset for testing (no auth required)."""
     sample_path = os.path.join("../data", "sample_demand.csv")
     if not os.path.exists(sample_path):
-        # Generate on the fly
         from data.generate_sample_data import generate_demand_data
         generate_demand_data(output_path=sample_path)
     return FileResponse(sample_path, filename="sample_demand.csv", media_type="text/csv")
 
-
-# ─── TRAINING ROUTES ─────────────────────────────────────────────────────────
-
 def run_training_job(job_id: str, dataset_path: str, product: str, models: List[str], db_session):
-    """
-    Background task: Train all models and save results.
-    WHY: Training takes minutes — must be async to not block HTTP response.
-    PRODUCTION: Use Celery + Redis for distributed job queue.
-    """
     active_jobs[job_id]["status"] = "training"
     logger.info(f"Starting training job {job_id} for {product}")
 
     try:
-        # Load data
         raw_df = pd.read_csv(dataset_path)
         analysis_df, cleaning_report = _prepare_training_dataframe(raw_df)
 
-        # Train pipeline
         pipeline = DemandForecastingPipeline(model_dir=MODELS_DIR)
         comparison = pipeline.train_all(analysis_df, product=product, models=models)
         model_path = pipeline.save(product)
 
-        # Compute demand stats
         if "product_category" in analysis_df.columns:
             series = analysis_df[analysis_df["product_category"] == product]["demand"].values
         else:
             series = analysis_df["demand"].values
         stats = compute_demand_stats(series)
 
-        # Save results to DB
         job = db_session.query(TrainingJob).filter(TrainingJob.job_id == job_id).first()
         if job:
             job.status = ModelStatus.COMPLETED
@@ -564,7 +469,6 @@ def run_training_job(job_id: str, dataset_path: str, product: str, models: List[
             job.train_samples = pipeline.training_metadata.get("train_samples")
             job.test_samples = pipeline.training_metadata.get("test_samples")
 
-            # Store per-model metrics
             for model_name in ["ARIMA", "SARIMA", "Prophet", "LSTM"]:
                 m = pipeline.metrics.get(model_name, {})
                 prefix = model_name.lower()
@@ -580,7 +484,6 @@ def run_training_job(job_id: str, dataset_path: str, product: str, models: List[
 
             db_session.commit()
 
-        # Update in-memory job status
         active_jobs[job_id].update({
             "status": "completed",
             "best_model": pipeline.best_model_name,
@@ -612,7 +515,6 @@ def run_training_job(job_id: str, dataset_path: str, product: str, models: List[
     finally:
         db_session.close()
 
-
 @app.post("/api/models/train", tags=["Models"])
 async def train_model(
     request: TrainRequest,
@@ -620,12 +522,6 @@ async def train_model(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """
-    Kick off async model training job.
-    Returns job_id immediately — client polls /api/models/status/{job_id}.
-    WHY: Non-blocking API design — training takes 2-10 minutes for LSTM.
-    """
-    # Get dataset
     dataset = db.query(Dataset).filter(
         Dataset.id == request.dataset_id, Dataset.owner_id == current_user.id
     ).first()
@@ -636,7 +532,6 @@ async def train_model(
         db.commit()
         raise HTTPException(status_code=404, detail="Dataset file missing — please re-upload it")
 
-    # Create job record
     job_id = generate_job_id()
     job = TrainingJob(
         job_id=job_id,
@@ -648,7 +543,6 @@ async def train_model(
     db.add(job)
     db.commit()
 
-    # Initialize job tracking
     active_jobs[job_id] = {
         "job_id": job_id,
         "product": request.product,
@@ -656,7 +550,6 @@ async def train_model(
         "started_at": datetime.now().isoformat(),
     }
 
-    # Run training in background
     background_db = SessionLocal()
     background_tasks.add_task(
         run_training_job, job_id, dataset.filepath, request.product, request.models or ["ARIMA"], background_db
@@ -671,10 +564,8 @@ async def train_model(
         "poll_url": f"/api/models/status/{job_id}",
     }
 
-
 @app.get("/api/models/status/{job_id}", tags=["Models"])
 async def get_training_status(job_id: str, current_user: User = Depends(get_current_user)):
-    """Poll training job status. Frontend polls this every 5 seconds."""
     job_info = active_jobs.get(job_id)
     if not job_info:
         raise HTTPException(status_code=404, detail="Job not found")
@@ -722,10 +613,8 @@ async def get_training_status(job_id: str, current_user: User = Depends(get_curr
     }
     return safe_payload
 
-
 @app.get("/api/models/jobs", tags=["Models"])
 async def list_training_jobs(current_user: User = Depends(get_current_user), db=Depends(get_db)):
-    """List all training jobs for current user."""
     jobs = db.query(TrainingJob).filter(TrainingJob.user_id == current_user.id).all()
     return [{
         "job_id": j.job_id, "product": j.product, "status": j.status,
@@ -733,19 +622,12 @@ async def list_training_jobs(current_user: User = Depends(get_current_user), db=
         "started_at": j.started_at, "completed_at": j.completed_at,
     } for j in jobs]
 
-
-# ─── FORECAST ROUTES ──────────────────────────────────────────────────────────
-
 @app.post("/api/forecast", tags=["Forecasting"])
 async def generate_forecast(
     request: ForecastRequest,
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """
-    Generate demand forecast using trained model.
-    WHY: Reuses saved pipeline — no retraining needed for each request.
-    """
     job_info = active_jobs.get(request.job_id)
     if not job_info or job_info.get("status") != "completed":
         raise HTTPException(status_code=400, detail="Training job not completed yet")
@@ -758,7 +640,6 @@ async def generate_forecast(
             model_name=request.model_name
         )
 
-        # Compute insights — always show something, never crash
         demand_stats = job_info.get("demand_stats", {})
         demand_stats["change_pct"] = (
             (sum(forecast["predictions"]) / len(forecast["predictions"]) - demand_stats.get("mean", 1))
@@ -803,19 +684,12 @@ async def generate_forecast(
         logger.error(f"Forecast error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Forecast failed: {str(e)}")
 
-
-# ─── ANALYTICS ROUTES ────────────────────────────────────────────────────────
-
 @app.get("/api/analytics/dashboard", tags=["Analytics"])
 async def get_dashboard(
     dataset_id: int,
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """
-    Returns comprehensive analytics for the dashboard KPI widgets.
-    WHY: Pre-computed analytics are faster than real-time DB queries at scale.
-    """
     dataset = db.query(Dataset).filter(
         Dataset.id == dataset_id, Dataset.owner_id == current_user.id
     ).first()
@@ -841,16 +715,13 @@ async def get_dashboard(
     df["week"] = df["__date__"].dt.isocalendar().week.astype(int)
     df["day_of_week"] = df["__date__"].dt.day_name()
 
-    # KPIs
     total_demand = float(df["demand"].sum())
     avg_daily = float(df["demand"].mean())
     peak_day = df.loc[df["demand"].idxmax()]
 
-    # Monthly trend
     monthly = df.groupby("month")["demand"].sum().reset_index()
     monthly_list = monthly.to_dict(orient="records")
 
-    # By product
     if "product_category" in df.columns:
         by_product = df.groupby("product_category")["demand"].agg(
             ["sum", "mean", "max", "std"]
@@ -858,15 +729,12 @@ async def get_dashboard(
     else:
         by_product = {"All": {"sum": total_demand, "mean": avg_daily}}
 
-    # Day of week pattern
     dow_pattern = df.groupby("day_of_week")["demand"].mean().reindex(
         ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
     ).fillna(0).to_dict()
 
-    # Yearly comparison
     yearly = df.groupby("year")["demand"].sum().to_dict()
 
-    # Recent trend (last 90 days)
     recent = df.sort_values("__date__").tail(90)
     recent_list = recent[["__date__", "demand"]].copy()
     recent_list["date"] = recent_list["__date__"].astype(str)
@@ -893,7 +761,6 @@ async def get_dashboard(
         "data_quality": quality,
     }
 
-
 @app.get("/api/analytics/seasonality/{dataset_id}", tags=["Analytics"])
 async def get_seasonality(
     dataset_id: int,
@@ -901,7 +768,6 @@ async def get_seasonality(
     current_user: User = Depends(get_current_user),
     db=Depends(get_db)
 ):
-    """Decompose time series into trend, seasonality, residual."""
     dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
     if not dataset:
         raise HTTPException(status_code=404, detail="Dataset not found")
@@ -912,7 +778,6 @@ async def get_seasonality(
     if demand_col and demand_col != "demand":
         df = df.rename(columns={demand_col: "demand"})
     elif not demand_col:
-        # fallback: use first numeric column
         numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
         if numeric_cols:
             df["demand"] = pd.to_numeric(df[numeric_cols[0]], errors="coerce").fillna(0)
@@ -941,12 +806,8 @@ async def get_seasonality(
         return {"dates": daily.index.astype(str).tolist(), "observed": daily.tolist(),
                 "has_date_column": has_date_column, "error": str(e)}
 
-
-# ─── HEALTH CHECK ─────────────────────────────────────────────────────────────
-
 @app.get("/api/health", tags=["System"])
 async def health_check():
-    """Health check endpoint for load balancer / uptime monitoring."""
     return {
         "status": "healthy",
         "version": "1.0.0",
@@ -955,10 +816,8 @@ async def health_check():
         "active_jobs": len(active_jobs),
     }
 
-
 @app.get("/api/system/stats", tags=["System"])
 async def system_stats(current_user: User = Depends(require_admin), db=Depends(get_db)):
-    """Admin-only system statistics."""
     return {
         "total_users": db.query(User).count(),
         "total_datasets": db.query(Dataset).count(),
@@ -967,11 +826,8 @@ async def system_stats(current_user: User = Depends(require_admin), db=Depends(g
         "active_jobs": sum(1 for j in active_jobs.values() if j["status"] in ["pending", "training"]),
     }
 
-
-# Serve frontend static files in production
 if os.path.exists("../frontend"):
     app.mount("/", StaticFiles(directory="../frontend", html=True), name="frontend")
-
 
 if __name__ == "__main__":
     import uvicorn

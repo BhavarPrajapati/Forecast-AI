@@ -1,15 +1,4 @@
-/**
- * ForecastAI API Client
- * =======================
- * WHY: Centralized API layer keeps all HTTP calls in one place.
- *      Easy to swap backend URL, add auth headers, handle errors globally.
- * HOW: Wrapper around fetch() with JWT injection, error handling, retry logic.
- * REAL-WORLD: Every production SaaS has a typed API client (Axios, fetch wrappers).
- */
-
 const API_BASE = window.API_BASE || "http://localhost:8000";
-
-// ── Token Management ──────────────────────────────────────────────────────────
 
 const Auth = {
   token: null,
@@ -49,22 +38,19 @@ const Auth = {
   }
 };
 
-
-// ── Base Fetcher ───────────────────────────────────────────────────────────────
-
 async function apiFetch(endpoint, options = {}) {
   const token = Auth.getToken();
 
-  // Start with auth header
+  
   const headers = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  // Only set Content-Type for non-FormData requests
+  
   if (!(options.body instanceof FormData)) {
     headers["Content-Type"] = "application/json";
   }
 
-  // Merge any extra headers (but never override Authorization)
+  
   if (options.headers) {
     Object.entries(options.headers).forEach(([k, v]) => {
       if (k.toLowerCase() !== "authorization") headers[k] = v;
@@ -76,7 +62,7 @@ async function apiFetch(endpoint, options = {}) {
     headers,
   });
 
-  // Handle 401 → logout
+  
   if (response.status === 401) {
     Auth.clearSession();
     window.location.reload();
@@ -92,9 +78,6 @@ async function apiFetch(endpoint, options = {}) {
 
   return data;
 }
-
-
-// ── Authentication APIs ────────────────────────────────────────────────────────
 
 const AuthAPI = {
   async login(email, password) {
@@ -120,9 +103,6 @@ const AuthAPI = {
   },
 };
 
-
-// ── Dataset APIs ───────────────────────────────────────────────────────────────
-
 const DatasetAPI = {
   async upload(file, description = "") {
     const formData = new FormData();
@@ -132,7 +112,7 @@ const DatasetAPI = {
     return apiFetch("/api/datasets/upload", {
       method: "POST",
       body: formData,
-      // Do NOT pass headers here — apiFetch handles Auth + removes Content-Type for FormData
+      
     });
   },
 
@@ -148,9 +128,6 @@ const DatasetAPI = {
     return `${API_BASE}/api/datasets/sample`;
   },
 };
-
-
-// ── Model Training APIs ────────────────────────────────────────────────────────
 
 const ModelAPI = {
   async startTraining(datasetId, product, models = null) {
@@ -172,11 +149,7 @@ const ModelAPI = {
     return apiFetch("/api/models/jobs");
   },
 
-  /**
-   * Poll job status until complete.
-   * WHY: Training is async — we poll every 3s instead of holding connection open.
-   * HOW: Exponential backoff would be better in production.
-   */
+  
   async waitForCompletion(jobId, onUpdate, maxWaitMs = 600000) {
     const start = Date.now();
     let pollInterval = 3000;
@@ -200,7 +173,7 @@ const ModelAPI = {
             setTimeout(poll, pollInterval);
           }
         } catch (e) {
-          setTimeout(poll, pollInterval * 2);  // Back off on error
+          setTimeout(poll, pollInterval * 2);  
         }
       };
 
@@ -208,9 +181,6 @@ const ModelAPI = {
     });
   },
 };
-
-
-// ── Forecast APIs ──────────────────────────────────────────────────────────────
 
 const ForecastAPI = {
   async generate(jobId, product, steps = 30, modelName = null) {
@@ -226,9 +196,6 @@ const ForecastAPI = {
   },
 };
 
-
-// ── Analytics APIs ─────────────────────────────────────────────────────────────
-
 const AnalyticsAPI = {
   async getDashboard(datasetId) {
     return apiFetch(`/api/analytics/dashboard?dataset_id=${datasetId}`);
@@ -241,9 +208,6 @@ const AnalyticsAPI = {
   },
 };
 
-
-// ── System APIs ────────────────────────────────────────────────────────────────
-
 const SystemAPI = {
   async healthCheck() {
     try {
@@ -254,9 +218,6 @@ const SystemAPI = {
     }
   },
 };
-
-
-// ── Mock Data (for demo when backend is offline) ──────────────────────────────
 
 const MockData = {
   getDashboard() {

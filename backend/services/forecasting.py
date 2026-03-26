@@ -1,17 +1,3 @@
-"""
-Forecasting Service - Core ML/DL Engine
-========================================
-WHY: One interface to train, compare, and predict with 4 different models.
-HOW: Each model wrapped in a class with unified .fit() / .predict() interface.
-REAL-WORLD: Inspired by Amazon Forecast, Google Cloud AI, and Azure AutoML.
-
-Models:
-  1. ARIMA    - Classic statistical model, great for stationary series
-  2. SARIMA   - ARIMA + seasonal component, better for recurring patterns
-  3. Prophet  - Facebook's model, handles holidays + changepoints automatically
-  4. LSTM     - Deep learning, captures complex non-linear patterns
-"""
-
 import numpy as np
 import pandas as pd
 import warnings
@@ -27,34 +13,25 @@ from sklearn.ensemble import RandomForestRegressor
 warnings.filterwarnings("ignore")
 logger = logging.getLogger(__name__)
 
-
-# ─── Evaluation Metrics ──────────────────────────────────────────────────────
-
 def rmse(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """Root Mean Square Error — penalizes large errors heavily."""
     return float(np.sqrt(np.mean((actual - predicted) ** 2)))
 
 def mae(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """Mean Absolute Error — average magnitude of errors."""
     return float(np.mean(np.abs(actual - predicted)))
 
 def mse(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """Mean Squared Error."""
     return float(np.mean((actual - predicted) ** 2))
 
 def mape(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """Mean Absolute Percentage Error — scale-independent, intuitive for business."""
     mask = actual != 0
     return float(np.mean(np.abs((actual[mask] - predicted[mask]) / actual[mask])) * 100)
 
 def r2_score_custom(actual: np.ndarray, predicted: np.ndarray) -> float:
-    """R² score — proportion of variance explained by the model."""
     ss_res = np.sum((actual - predicted) ** 2)
     ss_tot = np.sum((actual - np.mean(actual)) ** 2)
     return float(1 - ss_res / (ss_tot + 1e-8))
 
 def evaluate_all(actual: np.ndarray, predicted: np.ndarray) -> Dict[str, float]:
-    """Compute all metrics in one call."""
     mape_val = mape(actual, predicted)
     return {
         "mse": mse(actual, predicted),
@@ -65,16 +42,7 @@ def evaluate_all(actual: np.ndarray, predicted: np.ndarray) -> Dict[str, float]:
         "r2": r2_score_custom(actual, predicted),
     }
 
-
-# ─── ARIMA Model ─────────────────────────────────────────────────────────────
-
 class ARIMAForecaster:
-    """
-    ARIMA(p,d,q) — AutoRegressive Integrated Moving Average.
-    WHY: Best for stationary time series with no seasonal component.
-    HOW: p=AR lags, d=differencing for stationarity, q=MA smoothing.
-    REAL-WORLD: Central banks use ARIMA for economic indicator forecasting.
-    """
 
     def __init__(self, order: Tuple = (5, 1, 2)):
         self.order = order
@@ -87,7 +55,6 @@ class ARIMAForecaster:
             from statsmodels.tsa.arima.model import ARIMA
 
             if auto_tune:
-                # Grid search for best (p, d, q) — simplified AIC selection
                 best_aic = np.inf
                 best_order = self.order
                 for p in range(0, 4):
@@ -121,23 +88,12 @@ class ARIMAForecaster:
         return np.array(forecast)
 
     def predict_in_sample(self, n: int) -> np.ndarray:
-        """Predict last n points in-sample for evaluation."""
         if self.model_fit is None:
             return self.fitted_values[-n:]
         return np.array(self.model_fit.predict(start=len(self.fitted_values) - n,
                                                end=len(self.fitted_values) - 1))
 
-
-# ─── SARIMA Model ────────────────────────────────────────────────────────────
-
 class SARIMAForecaster:
-    """
-    SARIMA(p,d,q)(P,D,Q,s) — Seasonal ARIMA.
-    WHY: ARIMA can't capture seasonal patterns. SARIMA adds seasonal AR+MA.
-    HOW: Extra (P,D,Q,s) terms model the seasonal component.
-    REAL-WORLD: Retail chains use SARIMA for weekly/monthly sales patterns.
-    s=7 for weekly, s=12 for monthly, s=365 for yearly seasonality.
-    """
 
     def __init__(self, order=(1, 1, 1), seasonal_order=(1, 1, 1, 7)):
         self.order = order
@@ -177,17 +133,7 @@ class SARIMAForecaster:
         pred = self.model_fit.predict(start=self.n_train - n, end=self.n_train - 1)
         return np.maximum(0, np.array(pred))
 
-
-# ─── Prophet Model ───────────────────────────────────────────────────────────
-
 class ProphetForecaster:
-    """
-    Facebook Prophet.
-    WHY: Handles holidays, missing data, changepoints automatically.
-         Works well even for non-experts (business-friendly).
-    HOW: Additive model: y(t) = trend + seasonality + holidays + noise.
-    REAL-WORLD: Used at Facebook/Meta for all internal business metric forecasting.
-    """
 
     def __init__(self, country_holidays: str = "IN"):
         self.country_holidays = country_holidays
@@ -205,9 +151,9 @@ class ProphetForecaster:
                 yearly_seasonality=True,
                 weekly_seasonality=True,
                 daily_seasonality=False,
-                changepoint_prior_scale=0.1,  # Flexibility of trend changes
-                seasonality_prior_scale=10,    # Flexibility of seasonality
-                interval_width=0.95,           # 95% prediction interval
+                changepoint_prior_scale=0.1,
+                seasonality_prior_scale=10,
+                interval_width=0.95,
             )
             if self.country_holidays:
                 self.model.add_country_holidays(country_name=self.country_holidays)
@@ -220,7 +166,6 @@ class ProphetForecaster:
         return self
 
     def predict(self, steps: int) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
-        """Returns (forecast, lower_bound, upper_bound)."""
         if self.model is None:
             return np.zeros(steps), np.zeros(steps), np.zeros(steps)
         future = self.model.make_future_dataframe(periods=steps, include_history=False)
@@ -239,24 +184,12 @@ class ProphetForecaster:
         return np.maximum(0, forecast["yhat"].values)
 
     def get_components(self, steps: int = 30) -> pd.DataFrame:
-        """Get trend + seasonality decomposition for visualization."""
         if self.model is None:
             return pd.DataFrame()
         future = self.model.make_future_dataframe(periods=steps, include_history=True)
         return self.model.predict(future)[["ds", "trend", "weekly", "yearly", "yhat"]]
 
-
-# ─── LSTM Model ──────────────────────────────────────────────────────────────
-
 class LSTMForecaster:
-    """
-    Long Short-Term Memory Neural Network.
-    WHY: LSTM retains long-term memory patterns (learned over hundreds of time steps).
-         Captures complex non-linear relationships that statistical models miss.
-    HOW: LSTM cells have gates (forget/input/output) that learn what to remember.
-    REAL-WORLD: Google uses LSTM for YouTube views forecasting; Uber for ride demand.
-    Architecture: Input(lookback,1) → LSTM(128) → Dropout → LSTM(64) → Dense(1)
-    """
 
     def __init__(self, lookback: int = 30, epochs: int = 50, batch_size: int = 32):
         self.lookback = lookback
@@ -268,7 +201,6 @@ class LSTMForecaster:
         self.name = "LSTM"
 
     def _build_model(self, input_shape: Tuple) -> Any:
-        """Build bidirectional LSTM architecture."""
         try:
             import tensorflow as tf
             from tensorflow.keras.models import Sequential
@@ -278,10 +210,9 @@ class LSTMForecaster:
             from tensorflow.keras.optimizers import Adam
 
             model = Sequential([
-                # Bidirectional LSTM: reads sequence forward AND backward
                 Bidirectional(LSTM(128, return_sequences=True, input_shape=input_shape)),
-                Dropout(0.2),             # Prevents overfitting
-                BatchNormalization(),     # Stabilizes training
+                Dropout(0.2),
+                BatchNormalization(),
 
                 LSTM(64, return_sequences=True),
                 Dropout(0.2),
@@ -290,11 +221,11 @@ class LSTMForecaster:
                 Dropout(0.1),
 
                 Dense(16, activation="relu"),
-                Dense(1, activation="linear"),  # Linear output for regression
+                Dense(1, activation="linear"),
             ])
             model.compile(
                 optimizer=Adam(learning_rate=0.001),
-                loss="huber",        # Robust to outliers vs MSE
+                loss="huber",
                 metrics=["mae"]
             )
             logger.info(f"LSTM built: {model.count_params():,} parameters")
@@ -304,18 +235,12 @@ class LSTMForecaster:
             return None
 
     def fit(self, series: np.ndarray) -> "LSTMForecaster":
-        """
-        Train LSTM on scaled univariate time series.
-        WHY: Scale to [0,1] — neural networks train better on normalized data.
-        """
         try:
             from sklearn.preprocessing import MinMaxScaler
 
-            # Scale data
             self.scaler = MinMaxScaler(feature_range=(0, 1))
             scaled = self.scaler.fit_transform(series.reshape(-1, 1)).ravel()
 
-            # Create sequences
             X, y = [], []
             for i in range(self.lookback, len(scaled)):
                 X.append(scaled[i - self.lookback:i])
@@ -327,7 +252,6 @@ class LSTMForecaster:
             if self.model is None:
                 return self
 
-            # Callbacks for smart training
             callbacks = [
                 __import__("tensorflow").keras.callbacks.EarlyStopping(
                     patience=10, restore_best_weights=True, monitor="val_loss"
@@ -353,7 +277,6 @@ class LSTMForecaster:
         return self
 
     def predict(self, steps: int) -> np.ndarray:
-        """Autoregressive prediction: each prediction feeds into the next."""
         if self.model is None or self.scaler is None:
             return np.zeros(steps)
 
@@ -366,12 +289,10 @@ class LSTMForecaster:
             predictions.append(pred_scaled)
             sequence.append(pred_scaled)
 
-        # Inverse scale
         preds = np.array(predictions).reshape(-1, 1)
         return np.maximum(0, self.scaler.inverse_transform(preds).ravel())
 
     def predict_in_sample(self, series: np.ndarray, n: int) -> np.ndarray:
-        """Evaluate LSTM on held-out test data."""
         if self.model is None or self.scaler is None:
             return np.zeros(n)
 
@@ -388,7 +309,6 @@ class LSTMForecaster:
         return np.maximum(0, self.scaler.inverse_transform(preds).ravel())
 
     def get_training_history(self) -> Dict:
-        """Return training loss curves for visualization."""
         if self.history is None:
             return {}
         return {
@@ -398,9 +318,7 @@ class LSTMForecaster:
             "val_mae": self.history.history.get("val_mae", []),
         }
 
-
 class NaiveForecaster:
-    """Fallback forecaster that repeats recent mean."""
 
     def __init__(self):
         self.name = "NAIVE"
@@ -419,9 +337,7 @@ class NaiveForecaster:
     def predict_in_sample(self, n: int) -> np.ndarray:
         return np.array([self.level] * n)
 
-
 class _LagModelBase:
-    """Shared lag-based forecasting utilities."""
 
     def __init__(self, lags: int = 7):
         self.lags = lags
@@ -436,7 +352,6 @@ class _LagModelBase:
 
     def _recursive_predict(self, steps: int, seed_window: Optional[np.ndarray] = None) -> np.ndarray:
         raise NotImplementedError
-
 
 class LinearRegressionForecaster(_LagModelBase):
     def __init__(self, lags: int = 7):
@@ -471,7 +386,6 @@ class LinearRegressionForecaster(_LagModelBase):
     def predict_in_sample(self, n: int) -> np.ndarray:
         return self._recursive_predict(n)
 
-
 class RandomForestForecaster(_LagModelBase):
     def __init__(self, lags: int = 14):
         super().__init__(lags=lags)
@@ -505,12 +419,7 @@ class RandomForestForecaster(_LagModelBase):
     def predict_in_sample(self, n: int) -> np.ndarray:
         return self._recursive_predict(n)
 
-
 class LogisticRegressionForecaster(_LagModelBase):
-    """
-    Logistic regression based trend forecaster.
-    Predicts up/down probability, then converts direction to demand level.
-    """
 
     def __init__(self, lags: int = 7):
         super().__init__(lags=lags)
@@ -554,16 +463,7 @@ class LogisticRegressionForecaster(_LagModelBase):
     def predict_in_sample(self, n: int) -> np.ndarray:
         return self._recursive_predict(n)
 
-
-# ─── Model Selector (AutoML) ─────────────────────────────────────────────────
-
 class DemandForecastingPipeline:
-    """
-    Orchestrates all models, compares performance, selects the best.
-    WHY: No single model wins on all datasets. Auto-selection maximizes accuracy.
-    HOW: Train all → evaluate on held-out test → rank by RMSE → use winner.
-    REAL-WORLD: Amazon Forecast, Azure AutoML, H2O.ai work this way.
-    """
 
     def __init__(self, model_dir: str = "saved_models"):
         self.model_dir = model_dir
@@ -577,16 +477,11 @@ class DemandForecastingPipeline:
     def train_all(self, df: pd.DataFrame, product: str,
                   date_col: str = "date", target_col: str = "demand",
                   models: Optional[List[str]] = None) -> Dict:
-        """
-        Train all 4 models and return comparison metrics.
-        REAL-WORLD: Run nightly in batch for all SKUs, update predictions.
-        """
         from services.preprocessing import DataPreprocessor
 
         logger.info(f"Starting training pipeline for product: {product}")
         start_time = datetime.now()
 
-        # Filter product data
         if "product_category" in df.columns and product:
             pdf = df[df["product_category"] == product].copy()
         else:
@@ -596,12 +491,10 @@ class DemandForecastingPipeline:
         series = pdf[target_col].values.astype(float)
         dates = pd.to_datetime(pdf[date_col])
         if len(series) < 2:
-            # Create minimal workable series for extremely tiny datasets.
             pad = series[0] if len(series) else 0.0
             series = np.array([pad, pad], dtype=float)
             pdf = pd.DataFrame({date_col: [pd.Timestamp("2020-01-01"), pd.Timestamp("2020-01-02")], target_col: series})
 
-        # Time-aware split
         split_idx = max(1, int(len(series) * 0.8))
         if split_idx >= len(series):
             split_idx = len(series) - 1
@@ -628,7 +521,6 @@ class DemandForecastingPipeline:
 
         requested = {_canonical(m) for m in (models or ["ARIMA", "SARIMA", "Prophet", "LSTM"])}
 
-        # ── 1. ARIMA ──────────────────────────────────────────────────
         if "ARIMA" in requested:
             logger.info("Training ARIMA...")
             try:
@@ -642,7 +534,6 @@ class DemandForecastingPipeline:
             except Exception as e:
                 logger.error(f"  ARIMA failed: {e}")
 
-        # ── 2. SARIMA ──────────────────────────────────────────────────
         if "SARIMA" in requested:
             logger.info("Training SARIMA...")
             try:
@@ -656,7 +547,6 @@ class DemandForecastingPipeline:
             except Exception as e:
                 logger.error(f"  SARIMA failed: {e}")
 
-        # ── 3. Prophet ──────────────────────────────────────────────────
         if "Prophet" in requested:
             logger.info("Training Prophet...")
             try:
@@ -670,7 +560,6 @@ class DemandForecastingPipeline:
             except Exception as e:
                 logger.error(f"  Prophet failed: {e}")
 
-        # ── 4. LSTM ──────────────────────────────────────────────────
         if "LSTM" in requested:
             logger.info("Training LSTM...")
             try:
@@ -679,18 +568,17 @@ class DemandForecastingPipeline:
                 def _timeout_handler(signum, frame):
                     raise TimeoutError("LSTM training timed out")
 
-                # Only use signal on Unix
                 import platform
                 use_timeout = platform.system() != "Windows"
                 if use_timeout:
                     signal.signal(signal.SIGALRM, _timeout_handler)
-                    signal.alarm(120)  # 2 minute max for LSTM
+                    signal.alarm(120)
 
                 lstm = LSTMForecaster(lookback=min(30, len(train_series)//3),
                                       epochs=20, batch_size=32)
                 lstm.fit(train_series)
                 if use_timeout:
-                    signal.alarm(0)  # cancel alarm
+                    signal.alarm(0)
 
                 lstm_pred = lstm.predict_in_sample(series, len(test_series))
                 lstm_pred = np.clip(lstm_pred, 0, None)
@@ -747,11 +635,9 @@ class DemandForecastingPipeline:
             m = evaluate_all(test_series, naive_pred)
             results["NAIVE"] = {**m, "model": naive, "predictions": naive_pred.tolist()}
 
-        # ── Select Best Model (lowest RMSE) ────────────────────────────
         self.best_model_name = min(results, key=lambda k: results[k].get("rmse", np.inf))
         logger.info(f"🏆 Best model: {self.best_model_name}")
 
-        # Store models and metrics
         for name, res in results.items():
             self.models[name] = res.pop("model")
             self.metrics[name] = {k: v for k, v in res.items() if k != "predictions"}
@@ -769,21 +655,16 @@ class DemandForecastingPipeline:
             "test_dates": test_df[date_col].astype(str).tolist(),
         }
 
-        # Add predictions back for API response
         for name, res in results.items():
             self.training_metadata[f"{name}_predictions"] = res.get("predictions", [])
 
         for name, res in {**results, **{k: {"predictions": self.training_metadata.get(f"{k}_predictions", [])} for k in self.models}}.items():
-            pass  # already stored
+            pass
 
         return self.get_comparison_table()
 
     def forecast(self, product: str, steps: int = 30,
                  model_name: Optional[str] = None) -> Dict:
-        """
-        Generate future forecast using best (or specified) model.
-        Returns predictions with confidence intervals.
-        """
         model_name = model_name or self.best_model_name
         if model_name not in self.models:
             raise ValueError(f"Model '{model_name}' not found. Train first.")
@@ -796,17 +677,15 @@ class DemandForecastingPipeline:
                                 LinearRegressionForecaster, RandomForestForecaster,
                                 LogisticRegressionForecaster)):
             pred = model.predict(steps)
-            # Approximate confidence intervals using ±1.96 * RMSE
             rmse_val = self.metrics.get(model_name, {}).get("rmse", pred.std())
             lower = np.maximum(0, pred - 1.96 * rmse_val)
             upper = pred + 1.96 * rmse_val
-        else:  # LSTM
+        else:
             pred = model.predict(steps)
             rmse_val = self.metrics.get(model_name, {}).get("rmse", pred.std())
             lower = np.maximum(0, pred - 1.96 * rmse_val)
             upper = pred + 1.96 * rmse_val
 
-        # Generate future dates
         last_date = pd.to_datetime(self.training_metadata.get("test_end", datetime.now()))
         future_dates = [
             (last_date + timedelta(days=i + 1)).strftime("%Y-%m-%d")
@@ -825,7 +704,6 @@ class DemandForecastingPipeline:
         }
 
     def get_comparison_table(self) -> List[Dict]:
-        """Return sorted model comparison for UI display."""
         def _safe_round(v, n=2):
             try:
                 f = float(v)
@@ -850,7 +728,6 @@ class DemandForecastingPipeline:
         return sorted(comparison, key=lambda x: x["rmse"])
 
     def save(self, product: str) -> str:
-        """Persist pipeline to disk for serving."""
         safe_name = product.replace(" ", "_").lower()
         path = os.path.join(self.model_dir, f"pipeline_{safe_name}.pkl")
         with open(path, "wb") as f:
@@ -860,7 +737,6 @@ class DemandForecastingPipeline:
 
     @classmethod
     def load(cls, product: str, model_dir: str = "saved_models") -> "DemandForecastingPipeline":
-        """Load a previously trained pipeline."""
         safe_name = product.replace(" ", "_").lower()
         path = os.path.join(model_dir, f"pipeline_{safe_name}.pkl")
         if not os.path.exists(path):

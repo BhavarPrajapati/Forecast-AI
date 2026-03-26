@@ -1,11 +1,3 @@
-"""
-AI Insights Generator — Gemini Edition
-========================================
-Uses Google Gemini API (new google-genai SDK) to generate actionable
-business insights from demand forecasting results.
-Falls back to rule-based insights if API quota is exhausted or key missing.
-"""
-
 import logging
 import json
 import re
@@ -13,7 +5,6 @@ from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-# Models to try in order of preference
 GEMINI_MODELS = [
     "gemini-2.5-flash-preview-04-17",
     "gemini-2.0-flash",
@@ -61,7 +52,6 @@ Provide exactly 5 specific, actionable business insights in this exact JSON form
 Focus on: inventory optimization, pricing strategy, supply chain planning, and risk mitigation.
 Return ONLY valid JSON, no extra text.
 """
-
 
 class InsightsGenerator:
     def __init__(self, api_key: Optional[str] = None, provider: str = "gemini"):
@@ -113,7 +103,6 @@ class InsightsGenerator:
                 )
                 text = response.text.strip()
 
-                # Strip markdown code fences if present
                 text = re.sub(r"^```(?:json)?\s*", "", text)
                 text = re.sub(r"\s*```$", "", text)
 
@@ -137,7 +126,6 @@ class InsightsGenerator:
         change_pct = context["change_pct"]
         avg_demand = context["avg_demand"]
 
-        # 1. Model accuracy
         if mape < 10:
             insights.append({
                 "type": "supply_chain", "priority": "low",
@@ -169,7 +157,6 @@ class InsightsGenerator:
                 "impact": "Critical to avoid stockouts or overstock situations."
             })
 
-        # 2. Demand trend
         if change_pct > 15:
             insights.append({
                 "type": "inventory", "priority": "high",
@@ -201,7 +188,6 @@ class InsightsGenerator:
                 "impact": "2-8% reduction in total inventory costs through EOQ optimization."
             })
 
-        # 3. Pricing
         insights.append({
             "type": "pricing", "priority": "medium",
             "title": "Dynamic Pricing Opportunity",
@@ -212,7 +198,6 @@ class InsightsGenerator:
             "impact": "3-7% improvement in revenue per unit over static pricing."
         })
 
-        # 4. Supply chain
         insights.append({
             "type": "supply_chain", "priority": "medium",
             "title": "Share Rolling Forecasts with Suppliers",
@@ -223,7 +208,6 @@ class InsightsGenerator:
             "impact": "15-30% reduction in safety stock requirements."
         })
 
-        # 5. Data / marketing
         if context["r2"] < 0.5:
             insights.append({
                 "type": "risk", "priority": "high",

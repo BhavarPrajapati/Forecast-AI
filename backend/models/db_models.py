@@ -1,29 +1,16 @@
-"""
-Database Models — SQLAlchemy ORM
-==================================
-WHY: Structured data storage enables audit trails, analytics, and multi-user support.
-HOW: ORM maps Python classes to PostgreSQL tables. Fallback to SQLite for dev.
-REAL-WORLD: Every SaaS product stores operational data in relational databases.
-"""
-
 from datetime import datetime
-from typing import Optional
 import json
 import os
 
 from sqlalchemy import (
     create_engine, Column, Integer, String, Float, Text,
-    Boolean, DateTime, ForeignKey, JSON, Enum as SAEnum
+    Boolean, DateTime, ForeignKey, Enum as SAEnum
 )
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 import enum
 
-# Database URL — use PostgreSQL in prod, SQLite for local dev
-DATABASE_URL = os.getenv(
-    "DATABASE_URL",
-    "sqlite:///./demand_forecast.db"  # SQLite default for dev
-)
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./forecastai.db")
 
 engine = create_engine(
     DATABASE_URL,
@@ -32,8 +19,6 @@ engine = create_engine(
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
 
-
-# ─── Enums ───────────────────────────────────────────────────────────────────
 
 class UserRole(str, enum.Enum):
     ADMIN = "admin"
@@ -48,13 +33,7 @@ class ModelStatus(str, enum.Enum):
     FAILED = "failed"
 
 
-# ─── User Model ───────────────────────────────────────────────────────────────
-
 class User(Base):
-    """
-    User accounts with role-based access control.
-    REAL-WORLD: Multi-tenant SaaS — each company has their own data namespace.
-    """
     __tablename__ = "users"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -68,7 +47,6 @@ class User(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login = Column(DateTime)
 
-    # Relationships
     datasets = relationship("Dataset", back_populates="owner")
     training_jobs = relationship("TrainingJob", back_populates="user")
 
@@ -76,13 +54,7 @@ class User(Base):
         return f"<User {self.email} [{self.role}]>"
 
 
-# ─── Dataset Model ────────────────────────────────────────────────────────────
-
 class Dataset(Base):
-    """
-    Uploaded CSV datasets with metadata.
-    WHY: Track data lineage — know which data produced which model.
-    """
     __tablename__ = "datasets"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -92,15 +64,14 @@ class Dataset(Base):
     file_size_bytes = Column(Integer)
     row_count = Column(Integer)
     column_count = Column(Integer)
-    columns_json = Column(Text)      # JSON list of column names
+    columns_json = Column(Text)
     date_range_start = Column(String(50))
     date_range_end = Column(String(50))
-    products_json = Column(Text)     # JSON list of product categories
+    products_json = Column(Text)
     description = Column(Text)
     uploaded_at = Column(DateTime, default=datetime.utcnow)
     owner_id = Column(Integer, ForeignKey("users.id"))
 
-    # Relationships
     owner = relationship("User", back_populates="datasets")
     training_jobs = relationship("TrainingJob", back_populates="dataset")
 
@@ -113,23 +84,15 @@ class Dataset(Base):
         return json.loads(self.products_json) if self.products_json else []
 
 
-# ─── Training Job Model ────────────────────────────────────────────────────────
-
 class TrainingJob(Base):
-    """
-    Tracks each ML model training run with full audit trail.
-    WHY: Production ML needs reproducibility — what model, what data, what result.
-    REAL-WORLD: MLflow, Weights & Biases provide similar experiment tracking.
-    """
     __tablename__ = "training_jobs"
 
     id = Column(Integer, primary_key=True, index=True)
-    job_id = Column(String(100), unique=True, index=True)  # UUID
+    job_id = Column(String(100), unique=True, index=True)
     product = Column(String(200), nullable=False)
     status = Column(SAEnum(ModelStatus), default=ModelStatus.PENDING)
     model_path = Column(String(500))
 
-    # Metrics for each model
     arima_rmse = Column(Float)
     arima_mae = Column(Float)
     arima_mape = Column(Float)
@@ -165,28 +128,21 @@ class TrainingJob(Base):
     dataset_id = Column(Integer, ForeignKey("datasets.id"))
     user_id = Column(Integer, ForeignKey("users.id"))
 
-    # Relationships
     dataset = relationship("Dataset", back_populates="training_jobs")
     user = relationship("User", back_populates="training_jobs")
     forecasts = relationship("ForecastResult", back_populates="job")
 
 
-# ─── Forecast Result Model ────────────────────────────────────────────────────
-
 class ForecastResult(Base):
-    """
-    Stores generated forecasts for historical comparison and serving.
-    WHY: Pre-computed forecasts enable instant API response without recomputing.
-    """
     __tablename__ = "forecast_results"
 
     id = Column(Integer, primary_key=True, index=True)
     job_id = Column(String(100), index=True)
     product = Column(String(200))
     model_name = Column(String(50))
-    forecast_horizon = Column(Integer)  # days
-    dates_json = Column(Text)           # JSON list of date strings
-    predictions_json = Column(Text)     # JSON list of predicted values
+    forecast_horizon = Column(Integer)
+    dates_json = Column(Text)
+    predictions_json = Column(Text)
     lower_bound_json = Column(Text)
     upper_bound_json = Column(Text)
     created_at = Column(DateTime, default=datetime.utcnow)
@@ -203,33 +159,22 @@ class ForecastResult(Base):
         return json.loads(self.predictions_json) if self.predictions_json else []
 
 
-# ─── Activity Log ─────────────────────────────────────────────────────────────
-
 class ActivityLog(Base):
-    """
-    User activity audit log.
-    WHY: Compliance, security, and debugging require knowing who did what when.
-    """
     __tablename__ = "activity_logs"
 
     id = Column(Integer, primary_key=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    action = Column(String(100))     # "upload_dataset", "train_model", "get_forecast"
-    resource = Column(String(200))   # What resource was affected
-    details = Column(Text)           # JSON with extra context
+    action = Column(String(100))
+    resource = Column(String(200))
+    details = Column(Text)
     ip_address = Column(String(45))
     timestamp = Column(DateTime, default=datetime.utcnow)
 
 
-# ─── DB Initialization ────────────────────────────────────────────────────────
-
 def init_db():
-    """Create all tables and seed default admin user."""
     Base.metadata.create_all(bind=engine)
-
     db = SessionLocal()
     try:
-        # Create default admin if not exists
         existing = db.query(User).filter(User.email == "admin@forecastai.com").first()
         if not existing:
             from utils.helpers import hash_password
@@ -243,15 +188,13 @@ def init_db():
             )
             db.add(admin)
             db.commit()
-            print("✅ Default admin created: admin@forecastai.com / Admin@123!")
     except Exception as e:
-        print(f"⚠️  DB seed skipped: {e}")
+        print(f"DB seed skipped: {e}")
     finally:
         db.close()
 
 
 def get_db():
-    """Dependency injection for FastAPI routes."""
     db = SessionLocal()
     try:
         yield db

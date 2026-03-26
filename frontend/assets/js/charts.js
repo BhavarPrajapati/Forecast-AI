@@ -1,13 +1,3 @@
-/**
- * Chart Rendering Module
- * ========================
- * WHY: Centralized chart config ensures visual consistency across all charts.
- * HOW: Chart.js 4.x with shared color tokens from CSS variables.
- * REAL-WORLD: Production dashboards abstract chart creation into a Design System.
- */
-
-// ── Color Palette ─────────────────────────────────────────────────────────────
-
 const COLORS = {
   accent:   "#00d4aa",
   accent2:  "#4d7cff",
@@ -29,7 +19,6 @@ const MODELS_COLORS = {
   LSTM:    COLORS.accent,
 };
 
-// Shared Chart.js defaults
 Chart.defaults.color = COLORS.textSec;
 Chart.defaults.font.family = "'JetBrains Mono', monospace";
 Chart.defaults.font.size = 11;
@@ -48,7 +37,6 @@ const TICK_STYLE = {
   font: { size: 10, family: "'JetBrains Mono', monospace" },
 };
 
-// Store chart instances for destruction before re-render
 const chartInstances = {};
 
 function destroyChart(id) {
@@ -58,20 +46,14 @@ function destroyChart(id) {
   }
 }
 
-
-// ── Trend Line Chart ──────────────────────────────────────────────────────────
-
 function renderTrendChart(canvasId, data) {
-  /**
-   * Time series line chart with gradient fill.
-   * WHY: Gradient fill communicates volume without cluttering the chart.
-   */
+  
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
   if (!ctx) return;
   const chart2d = ctx.getContext("2d");
 
-  // Gradient fill
+  
   const gradient = chart2d.createLinearGradient(0, 0, 0, 300);
   gradient.addColorStop(0, "rgba(0,212,170,0.3)");
   gradient.addColorStop(1, "rgba(0,212,170,0.0)");
@@ -118,9 +100,6 @@ function renderTrendChart(canvasId, data) {
   });
 }
 
-
-// ── Product Doughnut Chart ────────────────────────────────────────────────────
-
 function renderProductChart(canvasId, productData) {
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
@@ -154,9 +133,6 @@ function renderProductChart(canvasId, productData) {
     }
   });
 }
-
-
-// ── Day of Week Bar Chart ─────────────────────────────────────────────────────
 
 function renderDowChart(canvasId, dowData) {
   destroyChart(canvasId);
@@ -197,9 +173,6 @@ function renderDowChart(canvasId, dowData) {
   });
 }
 
-
-// ── Monthly Bar Chart ─────────────────────────────────────────────────────────
-
 function renderMonthlyChart(canvasId, monthlyData) {
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
@@ -228,9 +201,6 @@ function renderMonthlyChart(canvasId, monthlyData) {
     }
   });
 }
-
-
-// ── Year-over-Year Chart ──────────────────────────────────────────────────────
 
 function renderYoYChart(canvasId, yoyData) {
   destroyChart(canvasId);
@@ -261,21 +231,14 @@ function renderYoYChart(canvasId, yoyData) {
   });
 }
 
-
-// ── Forecast Chart ────────────────────────────────────────────────────────────
-
 function renderForecastChart(canvasId, actual, forecast) {
-  /**
-   * The main forecast visualization.
-   * Shows: historical actuals + predicted values + 95% confidence band.
-   * WHY: Confidence intervals communicate uncertainty to business users.
-   */
+  
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
   if (!ctx) return;
   const ctx2d = ctx.getContext("2d");
 
-  // CI band fill
+  
   const ciGradient = ctx2d.createLinearGradient(0, 0, 0, 400);
   ciGradient.addColorStop(0, "rgba(0,212,170,0.2)");
   ciGradient.addColorStop(1, "rgba(0,212,170,0.03)");
@@ -387,9 +350,6 @@ function renderForecastChart(canvasId, actual, forecast) {
   });
 }
 
-
-// ── Model Comparison Chart ────────────────────────────────────────────────────
-
 function renderMetricsChart(canvasId, comparisonData) {
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
@@ -486,9 +446,6 @@ function renderEvaluationChart(canvasId, evaluation) {
   });
 }
 
-
-// ── Decomposition Chart ────────────────────────────────────────────────────────
-
 function renderDecompChart(canvasId, decompData) {
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
@@ -527,15 +484,12 @@ function renderDecompChart(canvasId, decompData) {
   });
 }
 
-
-// ── Histogram ─────────────────────────────────────────────────────────────────
-
 function renderHistogram(canvasId, values, bins = 20) {
   destroyChart(canvasId);
   const ctx = document.getElementById(canvasId);
   if (!ctx) return;
 
-  // Compute histogram bins
+  
   const min = Math.min(...values), max = Math.max(...values);
   const binSize = (max - min) / bins;
   const counts = new Array(bins).fill(0);
@@ -570,9 +524,6 @@ function renderHistogram(canvasId, values, bins = 20) {
     }
   });
 }
-
-
-// ── Promotions Impact Chart ────────────────────────────────────────────────────
 
 function renderPromoChart(canvasId, promoData) {
   destroyChart(canvasId);
